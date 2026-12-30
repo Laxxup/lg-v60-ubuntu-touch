@@ -1,0 +1,34 @@
+#!/bin/sh
+
+# Start Wi-Fi adapter (bounded retry)
+for i in $(seq 1 30); do
+    [ -e /dev/wlan ] && break
+    sleep 1
+done
+[ -e /dev/wlan ] && echo ON > /dev/wlan
+
+# Enable WoWLAN to stay connected during suspend (bounded retry)
+for i in $(seq 1 30); do
+    [ -e /sys/class/ieee80211/phy0 ] && break
+    sleep 1
+done
+[ -e /sys/class/ieee80211/phy0 ] && iw phy phy0 wowlan enable any || true
+
+# Enable Flashlight Toggle (group-writable, not world-writable)
+for f in /sys/class/leds/led:torch_0/brightness /sys/class/leds/led:switch_0/brightness; do
+    if [ -e "$f" ]; then
+        chown system:android_input "$f" || true
+        chmod 660 "$f" || true
+    fi
+done
+
+# Enable Double-Tap-to-Wake sysfs access for non-root UI (group android_input)
+if [ -e /sys/devices/virtual/input/lge_touch/tap2wake ]; then
+    chown system:android_input /sys/devices/virtual/input/lge_touch/tap2wake || true
+    chmod 660 /sys/devices/virtual/input/lge_touch/tap2wake || true
+fi
+
+# Fix Battery Status and Settings Info
+if [ -d /sys/class/power_supply/battery ] && [ -d /sys/class/power_supply/veneer ]; then
+    mountpoint -q /sys/class/power_supply/veneer || mount --bind /sys/class/power_supply/battery /sys/class/power_supply/veneer || true
+fi

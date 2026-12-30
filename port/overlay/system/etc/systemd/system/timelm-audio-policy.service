@@ -1,0 +1,13 @@
+[Unit]
+Description=Bind-mount fixed audio_policy_configuration.xml in host namespace for PulseAudio
+After=lxc@android.service local-fs.target
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30
+ExecStart=/bin/sh -c 'for i in $(seq 1 20); do if [ -r /userdata/audio_policy_configuration_fixed.xml ] && [ -e /android/vendor/etc/audio_policy_configuration.xml ]; then mountpoint -q /android/vendor/etc/audio_policy_configuration.xml || mount --bind /userdata/audio_policy_configuration_fixed.xml /android/vendor/etc/audio_policy_configuration.xml; exit 0; fi; sleep 0.5; done; exit 1'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

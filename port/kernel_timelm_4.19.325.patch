@@ -1,0 +1,160 @@
+diff --git a/arch/arm64/boot/dts/vendor/lge/Makefile b/arch/arm64/boot/dts/vendor/lge/Makefile
+index 2ba3c837e..57812bec8 100755
+--- a/arch/arm64/boot/dts/vendor/lge/Makefile
++++ b/arch/arm64/boot/dts/vendor/lge/Makefile
+@@ -21,7 +21,7 @@ ifeq ($(CONFIG_MACH_KONA_TIMELM_SB_JP),y)
+ DTS_TARGET := kona-timelm_sb_jp
+ endif
+ 
+-ALL_DTS := $(notdir $(wildcard echo $(srctree)/$(src)/$(DTS_PROJECT)/$(DTS_TARGET)/*.dts))
++ALL_DTS := $(notdir $(wildcard $(srctree)/$(src)/$(DTS_PROJECT)/$(DTS_TARGET)/$(DTS_TARGET)*.dts))
+ dtbo-y += $(patsubst %.dts,%.dtbo,$(ALL_DTS))
+ 
+ DTB_NAMES := $(subst $\",,$(CONFIG_BUILD_ARM_APPENDED_DTB_IMAGE_NAMES))
+diff --git a/drivers/usb/gadget/function/f_mtp.c b/drivers/usb/gadget/function/f_mtp.c
+index 458d87084..c439b877b 100644
+--- a/drivers/usb/gadget/function/f_mtp.c
++++ b/drivers/usb/gadget/function/f_mtp.c
+@@ -1956,6 +1956,11 @@ static int __mtp_setup(struct mtp_instance *fi_mtp)
+ 	struct mtp_dev *dev;
+ 	int ret;
+ 
++	if (_mtp_dev) {
++		pr_err("mtp gadget driver already initialized\n");
++		return -EBUSY;
++	}
++
+ 	dev = kzalloc(sizeof(*dev), GFP_KERNEL);
+ 
+ 	if (fi_mtp != NULL)
+@@ -2102,8 +2107,14 @@ struct usb_function_instance *alloc_inst_mtp_ptp(bool mtp_config)
+ 			pr_err("Error setting MTP\n");
+ 			return ERR_PTR(ret);
+ 		}
+-	} else
++	} else {
++		if (!_mtp_dev) {
++			kfree(fi_mtp);
++			pr_err("Error: MTP device not initialized before PTP\n");
++			return ERR_PTR(-ENODEV);
++		}
+ 		fi_mtp->dev = _mtp_dev;
++	}
+ 
+ 	config_group_init_type_name(&fi_mtp->func_inst.group,
+ 					"", &mtp_func_type);
+diff --git a/fs/notify/fanotify/fanotify.c b/fs/notify/fanotify/fanotify.c
+index 139e5a363..4e1a827eb 100644
+--- a/fs/notify/fanotify/fanotify.c
++++ b/fs/notify/fanotify/fanotify.c
+@@ -147,6 +147,7 @@ struct fanotify_event_info *fanotify_alloc_event(struct fsnotify_group *group,
+ {
+ 	struct fanotify_event_info *event = NULL;
+ 	gfp_t gfp = GFP_KERNEL_ACCOUNT;
++	struct mem_cgroup *old_memcg;
+ 
+ 	/*
+ 	 * For queues with unlimited length lost events are not expected and
+diff --git a/include/linux/lsm_hook_defs.h b/include/linux/lsm_hook_defs.h
+index 7a53cac8f..2bd35717f 100644
+--- a/include/linux/lsm_hook_defs.h
++++ b/include/linux/lsm_hook_defs.h
+@@ -53,7 +53,7 @@ LSM_HOOK(int, 0, bprm_set_creds, struct linux_binprm *bprm)
+ LSM_HOOK(int, 0, bprm_check_security, struct linux_binprm *bprm)
+ LSM_HOOK(void, LSM_RET_VOID, bprm_committing_creds, struct linux_binprm *bprm)
+ LSM_HOOK(void, LSM_RET_VOID, bprm_committed_creds, struct linux_binprm *bprm)
+-LSM_HOOK(int, 0, fs_context_parse_param, struct fs_context *fc, struct fs_parameter *param)
++LSM_HOOK(int, -ENOPARAM, fs_context_parse_param, struct fs_context *fc, struct fs_parameter *param)
+ LSM_HOOK(int, 0, sb_alloc_security, struct super_block *sb)
+ LSM_HOOK(void, LSM_RET_VOID, sb_free_security, struct super_block *sb)
+ LSM_HOOK(void, LSM_RET_VOID, sb_free_mnt_opts, void *mnt_opts)
+diff --git a/scripts/Makefile.lib b/scripts/Makefile.lib
+index cb2d91575..1d5e23254 100644
+--- a/scripts/Makefile.lib
++++ b/scripts/Makefile.lib
+@@ -300,6 +300,7 @@ cmd_dtc = mkdir -p $(dir ${dtc-tmp}) ; \
+ 	$(CPP) $(dtc_cpp_flags) -x assembler-with-cpp -o $(dtc-tmp) $< ; \
+ 	$(DTC) -O dtb -o $@ -b 0 \
+ 		$(addprefix -i,$(dir $<) $(DTC_INCLUDE)) $(DTC_FLAGS) \
++		$(if $(filter %.dtb,$@),-@,-f) \
+ 		-d $(depfile).dtc.tmp $(dtc-tmp) ; \
+ 	cat $(depfile).pre.tmp $(depfile).dtc.tmp > $(depfile)
+ 
+diff --git a/scripts/extract-cert.c b/scripts/extract-cert.c
+index 68f73787d..7dd069a77 100644
+--- a/scripts/extract-cert.c
++++ b/scripts/extract-cert.c
+@@ -121,8 +121,8 @@ int main(int argc, char **argv)
+ 		fclose(f);
+ 		exit(0);
+ 	} else if (!strncmp(cert_src, "pkcs11:", 7)) {
+-#ifdef OPENSSL_IS_BORINGSSL
+-		ERR(1, "BoringSSL does not support extracting from PKCS#11");
++#if defined(OPENSSL_IS_BORINGSSL) || defined(OPENSSL_NO_ENGINE) || (defined(OPENSSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x30000000L)
++		ERR(1, "PKCS#11 ENGINE not available in this OpenSSL build");
+ 		exit(1);
+ #else
+ 		ENGINE *e;
+diff --git a/scripts/sign-file.c b/scripts/sign-file.c
+index dd509a571..75bef48d8 100644
+--- a/scripts/sign-file.c
++++ b/scripts/sign-file.c
+@@ -99,7 +99,7 @@ static void display_openssl_errors(int l)
+ 	}
+ }
+ 
+-#ifndef OPENSSL_NO_ENGINE
++#if !defined(OPENSSL_NO_ENGINE) && (!defined(OPENSSL_VERSION_NUMBER) || OPENSSL_VERSION_NUMBER < 0x30000000L)
+ static void drain_openssl_errors(void)
+ {
+ 	const char *file;
+@@ -146,7 +146,7 @@ static EVP_PKEY *read_private_key(const char *private_key_name)
+ 	EVP_PKEY *private_key;
+ 	BIO *b;
+ 
+-#ifndef OPENSSL_NO_ENGINE
++#if !defined(OPENSSL_NO_ENGINE) && (!defined(OPENSSL_VERSION_NUMBER) || OPENSSL_VERSION_NUMBER < 0x30000000L)
+ 	if (!strncmp(private_key_name, "pkcs11:", 7)) {
+ 		ENGINE *e;
+ 
+diff --git a/security/apparmor/lsm.c b/security/apparmor/lsm.c
+index 49602db10..50f4868ca 100644
+--- a/security/apparmor/lsm.c
++++ b/security/apparmor/lsm.c
+@@ -1067,6 +1067,28 @@ static struct aa_label *sk_peer_label(struct sock *sk)
+ 	return ERR_PTR(-ENOPROTOOPT);
+ }
+ 
++static int apparmor_unix_stream_connect(struct sock *sk, struct sock *peer_sk,
++					struct sock *newsk)
++{
++	struct aa_sk_ctx *sk_ctx = SK_CTX(sk);
++	struct aa_sk_ctx *peer_ctx = SK_CTX(peer_sk);
++	struct aa_sk_ctx *new_ctx = SK_CTX(newsk);
++	struct aa_label *label;
++
++	if (!sk_ctx || !peer_ctx || !new_ctx)
++		return 0;
++
++	label = begin_current_label_crit_section();
++	if (label) {
++		if (!new_ctx->peer)
++			new_ctx->peer = aa_get_label(label);
++		if (!sk_ctx->peer && peer_ctx->label)
++			sk_ctx->peer = aa_get_label(peer_ctx->label);
++	}
++	end_current_label_crit_section(label);
++	return 0;
++}
++
+ /**
+  * apparmor_socket_getpeersec_stream - get security context of peer
+  *
+@@ -1224,6 +1246,7 @@ static struct security_hook_list apparmor_hooks[] __lsm_ro_after_init = {
+ 	LSM_HOOK_INIT(socket_getpeersec_dgram,
+ 		      apparmor_socket_getpeersec_dgram),
+ 	LSM_HOOK_INIT(sock_graft, apparmor_sock_graft),
++	LSM_HOOK_INIT(unix_stream_connect, apparmor_unix_stream_connect),
+ 	LSM_HOOK_INIT(inet_conn_request, apparmor_inet_conn_request),
+ 
+ 	LSM_HOOK_INIT(cred_alloc_blank, apparmor_cred_alloc_blank),

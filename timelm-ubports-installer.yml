@@ -1,0 +1,75 @@
+name: LG V60 ThinQ 5G
+codename: timelm
+compatible:
+  - timelm
+  - LM-V600VM
+formfactor: phone
+doppelganger: []
+aliases: []
+unlock:
+  - bootloader
+handlers:
+  bootloader:
+    actions:
+      - fastboot:wait: {}
+      - fastboot:assert_var:
+          variable: product
+          regex:
+            value: (timelm|kona)
+            flags: i
+user_actions:
+  bootloader:
+    title: Reboot to bootloader fastboot
+    description: Power off, then hold Volume Down + Power to enter bootloader fastboot (not fastbootd). Verify Android 13 (SDK 33) vendor_a is flashed and back up boot_a, dtbo_a, and NV/EFS partitions before continuing.
+    button: true
+operating_systems:
+  - name: Ubuntu Touch
+    compatible_versions:
+      - "24.04"
+    options:
+      - var: wipe
+        name: Flash userdata (ubuntu.img)
+        tooltip: Erases all data on userdata. Uncheck only when updating boot_a and dtbo_a.
+        link: https://github.com/Laxxup/lg-v60-ubuntu-touch
+        type: checkbox
+        value: true
+    prerequisites: []
+    steps:
+      - actions:
+          - core:download:
+              group: ubuntu-touch
+              files:
+                - url: https://github.com/Laxxup/lg-v60-ubuntu-touch/releases/download/v2026.12.29/ut-24.04-timelm-v2026.12.29-installer.zip
+                  checksum:
+                    sum: 52d470dafda3218977052e6fcc1765c9744d71c379bfd5a902d0d9046d83245e
+                    algorithm: sha256
+      - actions:
+          - core:unpack:
+              group: ubuntu-touch
+              files:
+                - archive: ut-24.04-timelm-v2026.12.29-installer.zip
+                  dir: unpacked
+      - actions:
+          - fastboot:set_active:
+              slot: a
+          - fastboot:flash:
+              partitions:
+                - partition: boot_a
+                  file: boot.img
+                  group: ubuntu-touch
+                - partition: dtbo_a
+                  file: dtbo.img
+                  group: ubuntu-touch
+      - condition:
+          var: wipe
+          value: true
+        actions:
+          - fastboot:flash:
+              partitions:
+                - partition: userdata
+                  file: ubuntu.img
+                  group: ubuntu-touch
+      - actions:
+          - fastboot:reboot: {}
+    user_actions:
+      - bootloader

@@ -1,0 +1,12 @@
+[Unit]
+Description=Bind mount backlight for Ubuntu Touch
+After=local-fs.target
+Before=graphical.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/mount --bind /sys/class/backlight/panel0-backlight /sys/class/backlight/panel0-backlight-ex
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

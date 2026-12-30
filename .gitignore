@@ -1,0 +1,54 @@
+# Build artifacts, caches, downloaded images, and toolchains
+out/
+work/
+cache/
+ccache/
+toolchains/
+tmp/
+logs/
+backups/
+bin/payload-dumper-go
+lge_timelm/
+android_agents/
+
+# Local working notes and internal logs (kept off public repo)
+AGENTS.md
+NEXT_AGENT_PROMPT.md
+docs/PROGRESS.md
+docs/QUALITY_PLAN.md
+docs/LESSONS_FROM_PMOS.md
+docs/SOURCES_AND_GAPS.md
+docs/XDA_POST.md
+scripts/check_build_env.sh
+
+# Prebuilt / patched vendor binary (reproducible via port/patch_vndservicemanager.py)
+port/overlay/system/userdata/vndservicemanager_v33_patched
+
+# Binary images, archives, and firmware/NV dumps
+*.img
+*.zip
+*.tar
+*.tar.gz
+*.tar.xz
+*.zst
+*.bin
+*.mbn
+dumps/
+nv_backup/
+
+# Keys, credentials, and environment
+.env
+*.key
+*.pem
+id_ed25519*
+id_rsa*
+authorized_keys
+known_hosts
+
+# Editor / Python / temp files
+__pycache__/
+*.pyc
+*.pyo
+*.bak
+*.swp
+.DS_Store

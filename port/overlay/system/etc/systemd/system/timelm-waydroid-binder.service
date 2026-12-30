@@ -1,0 +1,12 @@
+[Unit]
+Description=Allocate isolated binderfs nodes for Waydroid on timelm
+After=local-fs.target lxc@android.service
+Before=waydroid-container.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/timelm-waydroid-binder.py
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

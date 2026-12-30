@@ -1,0 +1,12 @@
+[Unit]
+Description=Set media.settings.xml for timelm video recording
+After=lxc@android.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30
+ExecStart=/usr/local/bin/timelm-media-profiles.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

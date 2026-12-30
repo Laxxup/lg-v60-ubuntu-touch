@@ -1,0 +1,55 @@
+#!/bin/sh
+# Keep Wi-Fi (wlp1s0/wlan0) IPv4 subnet + default routes in main table whenever
+# NetworkManager updates Wi-Fi or rmnet_data* (works around NM l3cfg route failure
+# and 02default_route_workaround flushing proto boot on timelm).
+IFACE="$1"
+ACTION="$2"
+
+case "$ACTION" in
+    up|dhcp4-change|dhcp6-change|connectivity-change|reapply)
+        ;;
+    *)
+        exit 0
+        ;;
+esac
+
+WIFI_IFACE=""
+for w in /sys/class/net/*/wireless; do
+    [ -d "$w" ] || continue
+    cand="$(basename "$(dirname "$w")")"
+    ADDR=$(ip -4 addr show dev "$cand" 2>/dev/null | awk '/inet /{print $2; exit}')
+    if [ -n "$ADDR" ]; then
+        WIFI_IFACE="$cand"
+        break
+    fi
+done
+[ -n "$WIFI_IFACE" ] || exit 0
+
+IP="${ADDR%/*}"
+PREFIX="${ADDR#*/}"
+NET_CIDR="$(ip -4 route show dev "$WIFI_IFACE" proto kernel scope link 2>/dev/null | awk 'NR==1{print $1}')"
+if [ -z "$NET_CIDR" ]; then
+    NET_CIDR="$(awk -v ip="$IP" -v p="$PREFIX" 'BEGIN {
+        split(ip, o, ".")
+        val = ((o[1]*256+o[2])*256+o[3])*256+o[4]
+        step = 2^(32 - p)
+        net = int(val / step) * step
+        a = int(net / 16777216); net %= 16777216
+        b = int(net / 65536); net %= 65536
+        c = int(net / 256); d = net % 256
+        printf "%d.%d.%d.%d/%d", a, b, c, d, p
+    }')"
+fi
+SUBNET=$(ip -4 route show table local dev "$WIFI_IFACE" 2>/dev/null | awk '/broadcast/{print $2; exit}')
+if [ -n "$NET_CIDR" ]; then
+    ip -4 route replace "$NET_CIDR" dev "$WIFI_IFACE" proto kernel scope link src "$IP" metric 600 2>/dev/null || true
+fi
+GW=""
+if [ -n "${IP4_GATEWAY:-}" ] && [ "$IFACE" = "$WIFI_IFACE" ]; then
+    GW="$IP4_GATEWAY"
+elif [ -n "$SUBNET" ]; then
+    GW="${SUBNET%.*}.1"
+fi
+if [ -n "$GW" ]; then
+    ip -4 route replace default via "$GW" dev "$WIFI_IFACE" metric 600 2>/dev/null || true
+fi

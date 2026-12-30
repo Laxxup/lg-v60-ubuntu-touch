@@ -1,0 +1,15 @@
+[Unit]
+Description=LG V60 (timelm) gated UDFPS touch -> fp_lhbm/biometryd bridge
+After=biometryd.service
+Before=repowerd.service
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'test -f /run/timelm-udfps-ring || echo 0 > /run/timelm-udfps-ring'
+ExecStart=/usr/bin/python3 /usr/local/bin/timelm-udfps-bridge.py
+ExecStopPost=/bin/sh -c 'echo 3 > /sys/devices/virtual/panel/brightness/fp_lhbm 2>/dev/null || true'
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
